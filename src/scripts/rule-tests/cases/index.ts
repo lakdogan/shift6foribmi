@@ -157,6 +157,11 @@ import noDropEmptyStringDecl from './no-drop-empty-string-decl';
 import noDropEmptyStringDeclAfterUnclosed from './no-drop-empty-string-decl-after-unclosed';
 import noDropEmptyStringMemberAfterUnclosed from './no-drop-empty-string-member-after-unclosed';
 import multilineIfOrChain from './multiline-if-or-chain';
+import sqlStringConcatFormatting from './sql-string-concat-formatting';
+import execSqlMergeUsingValues from './exec-sql-merge-using-values';
+import execSqlCursorWhereGroups from './exec-sql-cursor-where-groups';
+import execSqlSetOptionMultiline from './exec-sql-set-option-multiline';
+import execSqlValuesNestedFunctions from './exec-sql-values-nested-functions';
 
 export const cases: Case[] = [
   joinAsteriskInDecl,
@@ -316,5 +321,10 @@ export const cases: Case[] = [
   noDropEmptyStringDecl,
   noDropEmptyStringDeclAfterUnclosed,
   noDropEmptyStringMemberAfterUnclosed,
-  multilineIfOrChain
+  multilineIfOrChain,
+  sqlStringConcatFormatting,
+  execSqlMergeUsingValues,
+  execSqlCursorWhereGroups,
+  execSqlSetOptionMultiline,
+  execSqlValuesNestedFunctions
 ];

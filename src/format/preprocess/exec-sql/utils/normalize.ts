@@ -126,6 +126,24 @@ export const normalizeSqlExpression = (text: string): string => {
       }
     }
 
+    if (ch === '=') {
+      const nextIndex = nextNonSpaceIndex(i + 1);
+      if (nextIndex >= 0 && compact[nextIndex] === '>') {
+        if (out.length > 0 && !out.endsWith(' ')) {
+          out += ' ';
+        }
+        out += '=>';
+        const afterIndex = nextIndex + 1;
+        const nextAfter = nextNonSpace(afterIndex);
+        const nextAfterIsSpace = compact[afterIndex] === ' ';
+        if (!nextAfterIsSpace && nextAfter !== '' && nextAfter !== ' ') {
+          out += ' ';
+        }
+        i = nextIndex;
+        continue;
+      }
+    }
+
     if (ch === '*' && /[A-Za-z]/.test(nextNonSpace(i + 1))) {
       const prev = lastNonSpace();
       if (prev === '' || prev === '=' || prev === ',' || prev === '(') {

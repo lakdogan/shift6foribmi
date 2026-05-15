@@ -8,6 +8,11 @@ const testCase: Case = {
     'end-exec;'
   ].join('\n'),
   mustInclude: [
+    'set option',
+    'commit = *cs,',
+    'closqlcsr = *endmod;'
+  ],
+  mustExclude: [
     'set option commit = *cs, closqlcsr = *endmod;'
   ]
 };

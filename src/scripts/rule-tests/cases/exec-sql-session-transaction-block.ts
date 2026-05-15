@@ -22,7 +22,9 @@ const testCase: Case = {
     'end-exec;'
   ].join('\n'),
   mustInclude: [
-    'set option commit = *cs, closqlcsr = *endmod;',
+    'set option',
+    'commit = *cs,',
+    'closqlcsr = *endmod;',
     'set current schema = MYLIB;',
     'set current isolation = *cs;',
     'set session authorization = :user;',

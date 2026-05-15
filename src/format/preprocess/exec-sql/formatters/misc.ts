@@ -49,6 +49,21 @@ export const formatSet = (text: string, baseIndent: string): string[] => {
   const rest = cleaned.slice(3).trimStart();
   const normalized = normalizeSqlExpression(rest);
   const restUpper = rest.toUpperCase();
+  if (restUpper.startsWith('OPTION ')) {
+    const optionsText = rest.slice(6).trimStart();
+    const options = splitTopLevel(optionsText, ',')
+      .map(normalizeSqlExpression)
+      .map(normalizeStarTokens);
+    if (options.length > 1) {
+      const nestedIndent = ' '.repeat(baseIndent.length * 2);
+      const lines = [baseIndent + 'set option'];
+      for (let i = 0; i < options.length; i++) {
+        const suffix = i < options.length - 1 ? ',' : ';';
+        lines.push(nestedIndent + options[i] + suffix);
+      }
+      return lines;
+    }
+  }
   const withStarTokens = restUpper.startsWith('OPTION ')
     || restUpper.startsWith('CURRENT ')
     || restUpper.startsWith('TRANSACTION ')

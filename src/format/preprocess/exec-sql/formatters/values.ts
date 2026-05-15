@@ -2,8 +2,110 @@ import {
   normalizeSqlExpression,
   stripTrailingSemicolon,
   splitTopLevel,
-  findKeywordIndex
+  findKeywordIndex,
+  findMatchingParenIndex
 } from '../utils/index';
+import { scanStringAware } from '../../../utils/string-scan';
+
+const splitTopLevelConcat = (text: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+
+  scanStringAware(text, (ch, index) => {
+    if (ch === '(') {
+      depth++;
+      return;
+    }
+    if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+      return;
+    }
+    if (ch === '|' && text[index + 1] === '|' && depth === 0) {
+      const part = text.slice(start, index).trim();
+      if (part.length > 0) {
+        parts.push(part);
+      }
+      start = index + 2;
+    }
+  });
+
+  const tail = text.slice(start).trim();
+  if (tail.length > 0) {
+    parts.push(tail);
+  }
+  return parts.length > 1 ? parts : [];
+};
+
+const getNestedFunctionDepth = (text: string): number => {
+  let maxDepth = 0;
+  let depth = 0;
+  scanStringAware(text, (ch) => {
+    if (ch === '(') {
+      depth++;
+      if (depth > maxDepth) maxDepth = depth;
+      return;
+    }
+    if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+    }
+  });
+  return maxDepth;
+};
+
+const tryParseFunctionCall = (text: string): { name: string; argsText: string } | null => {
+  const trimmed = text.trim();
+  const match = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\(/);
+  if (!match) return null;
+  const openIndex = trimmed.indexOf('(', match[1].length);
+  const closeIndex = findMatchingParenIndex(trimmed, openIndex);
+  if (closeIndex !== trimmed.length - 1) return null;
+  return {
+    name: match[1],
+    argsText: trimmed.slice(openIndex + 1, closeIndex)
+  };
+};
+
+const formatNestedFunctionCallLines = (
+  text: string,
+  indent: string,
+  suffix: string
+): string[] | null => {
+  if (getNestedFunctionDepth(text) < 3) return null;
+  const parsed = tryParseFunctionCall(text);
+  if (!parsed) return null;
+
+  const args = splitTopLevel(parsed.argsText, ',');
+  if (args.length <= 1) return null;
+
+  const childIndent = indent + '  ';
+  const lines = [indent + `${parsed.name}(`];
+  for (let i = 0; i < args.length; i++) {
+    const argSuffix = i < args.length - 1 ? ',' : '';
+    const nested = formatNestedFunctionCallLines(args[i], childIndent, argSuffix);
+    if (nested) {
+      lines.push(...nested);
+    } else {
+      lines.push(childIndent + normalizeSqlExpression(args[i]) + argSuffix);
+    }
+  }
+  lines.push(indent + `)${suffix}`);
+  return lines;
+};
+
+const formatValueItemLines = (item: string, indent: string, suffix: string): string[] => {
+  const concatParts = splitTopLevelConcat(item);
+  if (concatParts.length <= 1) {
+    const functionLines = formatNestedFunctionCallLines(item, indent, suffix);
+    if (functionLines) return functionLines;
+    return [indent + normalizeSqlExpression(item) + suffix];
+  }
+
+  return concatParts.map((part, index) => {
+    const concatSuffix = index < concatParts.length - 1 ? ' ||' : suffix;
+    return indent + normalizeSqlExpression(part) + concatSuffix;
+  });
+};
 
 // Format VALUES row lists into multi-line layout.
 export const formatValuesRows = (
@@ -25,7 +127,7 @@ export const formatValuesRows = (
     const lines = [baseIndent + 'values ('];
     for (let i = 0; i < items.length; i++) {
       const suffix = i < items.length - 1 ? ',' : '';
-      lines.push(nestedIndent + items[i] + suffix);
+      lines.push(...formatValueItemLines(items[i], nestedIndent, suffix));
     }
     lines.push(baseIndent + ');');
     return lines;
@@ -69,7 +171,7 @@ export const formatValuesStatement = (
     const lines = [baseIndent + 'values ('];
     for (let i = 0; i < items.length; i++) {
       const suffix = i < items.length - 1 ? ',' : '';
-      lines.push(nestedIndent + items[i] + suffix);
+      lines.push(...formatValueItemLines(items[i], nestedIndent, suffix));
     }
     lines.push(baseIndent + ')');
     if (intoPart) {

@@ -10,6 +10,51 @@ import {
 import { formatSelect } from './select';
 import { formatValuesRows } from './values';
 import { formatInsert } from './insert';
+import { formatBooleanClause } from './conditions';
+
+const formatMergeUsing = (
+  usingPart: string,
+  baseIndent: string,
+  nestedIndent: string
+): string[] => {
+  const trimmed = usingPart.trim();
+  const upper = trimmed.toUpperCase();
+  if (!upper.startsWith('(')) {
+    return [baseIndent + `using ${trimmed}`];
+  }
+
+  const closeIndex = findMatchingParenIndex(trimmed, 0);
+  if (closeIndex === null) {
+    return [baseIndent + `using ${trimmed}`];
+  }
+
+  const inner = trimmed.slice(1, closeIndex).trim();
+  const suffix = trimmed.slice(closeIndex + 1).trim();
+  if (!inner.toUpperCase().startsWith('VALUES')) {
+    return [baseIndent + `using ${normalizeSqlExpression(trimmed)}`];
+  }
+
+  const lines = [baseIndent + 'using ('];
+  const valueLines = formatValuesRows(inner.slice(6).trimStart(), nestedIndent, baseIndent + nestedIndent);
+  const lastValueIndex = valueLines.length - 1;
+  for (let i = 0; i < valueLines.length; i++) {
+    const line = i === lastValueIndex ? valueLines[i].replace(/;\s*$/, '') : valueLines[i];
+    lines.push(line);
+  }
+  lines.push(baseIndent + `)${suffix ? ` ${normalizeSqlExpression(suffix)}` : ''}`);
+  return lines;
+};
+
+const formatMergeOn = (onPart: string, baseIndent: string, nestedIndent: string): string[] => {
+  const formatted = formatBooleanClause('where', onPart, baseIndent, nestedIndent);
+  if (formatted.length === 0) return [baseIndent + 'on'];
+  return formatted.map((line, index) => {
+    if (index === 0) {
+      return line.replace(/^(\s*)where\b/i, '$1on');
+    }
+    return line;
+  });
+};
 
 // Format MERGE statements with WHEN MATCHED/NOT MATCHED actions.
 export const formatMerge = (text: string, baseIndent: string, nestedIndent: string): string[] => {
@@ -38,16 +83,17 @@ export const formatMerge = (text: string, baseIndent: string, nestedIndent: stri
 
   const lines: string[] = [];
   lines.push(baseIndent + `merge into ${targetPart}`);
-  lines.push(baseIndent + `using ${usingPart}`);
+  lines.push(...formatMergeUsing(usingPart, baseIndent, nestedIndent));
 
   const whenIndex = findKeywordIndex(remaining, 'WHEN');
   if (whenIndex < 0) {
-    lines.push(baseIndent + `on ${normalizeSqlExpression(remaining)};`);
+    lines.push(...formatMergeOn(remaining, baseIndent, nestedIndent));
+    lines[lines.length - 1] = lines[lines.length - 1] + ';';
     return lines;
   }
 
   const onPart = remaining.slice(0, whenIndex).trim();
-  lines.push(baseIndent + `on ${normalizeSqlExpression(onPart)}`);
+  lines.push(...formatMergeOn(onPart, baseIndent, nestedIndent));
   remaining = remaining.slice(whenIndex).trimStart();
 
   const whenBlocks = remaining

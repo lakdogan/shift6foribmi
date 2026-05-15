@@ -69,6 +69,31 @@ const isCtlOptOptionCallPrefix = (prefix: string): boolean => {
   return CTL_OPT_CALL_KEYWORDS.has(keyword);
 };
 
+const SQL_LITERAL_KEYWORDS = [
+  'select',
+  'delete',
+  'insert',
+  'update',
+  'where',
+  'and',
+  'or',
+  'order by',
+  'group by'
+];
+
+const isSqlLikeLiteralContent = (content: string): boolean => {
+  const normalized = content.trim().replace(/\s+/g, ' ').toLowerCase();
+  return (
+    SQL_LITERAL_KEYWORDS.some((keyword) => normalized.startsWith(`${keyword} `)) ||
+    normalized.includes(' current timestamp') ||
+    normalized.includes(' coalesce(')
+  );
+};
+
+const shouldMergeSqlLiteralContents = (left: string, right: string): boolean =>
+  left.trimEnd().toLowerCase().endsWith(' current') &&
+  right.trimStart().toLowerCase().startsWith('timestamp');
+
 // Wrap a string literal into continuation lines, keeping suffix on the last chunk.
 const splitBareLiteralIntoLines = (
   quoteChar: string,
@@ -167,6 +192,10 @@ export function wrapConcatenatedLine(
 
     if (rawSegments.length === 1) {
       const firstPrefix = indent + (startsWithPlus ? '+ ' : '') + prefix;
+      if (isSqlLikeLiteralContent(contents[0])) {
+        const candidate = `${firstPrefix}${quoteChar}${contents[0]}${quoteChar}${suffix}`;
+        return candidate === seg ? null : [candidate];
+      }
       if (!allowStringSplit) {
         const candidate = `${firstPrefix}${quoteChar}${contents[0]}${quoteChar}${suffix}`;
         if (candidate.length <= columnLimit) {
@@ -241,6 +270,14 @@ export function wrapConcatenatedLine(
       const canMergeSuffix = trimmedSuffix.length === 0 || (isLast && trimmedSuffix.length > 0);
       const isMergeable = Boolean(info && canMergeSuffix);
       if (pending && isMergeable && info && pending.quoteChar === info.quoteChar) {
+        if (
+          (isSqlLikeLiteralContent(pending.content) || isSqlLikeLiteralContent(info.content)) &&
+          !shouldMergeSqlLiteralContents(pending.content, info.content)
+        ) {
+          pending = { quoteChar: info.quoteChar, content: info.content, suffix: canMergeSuffix ? suffix : '' };
+          merged.push(`${info.quoteChar}${info.content}${info.quoteChar}` + pending.suffix);
+          continue;
+        }
         pending = {
           quoteChar: pending.quoteChar,
           content: pending.content + info.content,
@@ -280,7 +317,12 @@ export function wrapConcatenatedLine(
 
   if (segments.length === 1) {
     const literalInfo = parseStringLiteralSegment(segments[0]);
-    if (literalInfo && allowStringSplit) {
+    if (literalInfo && isSqlLikeLiteralContent(literalInfo.content)) {
+      const linePrefix = indent + (startsWithPlus ? '+ ' : '');
+      const candidate = linePrefix + segments[0];
+      return candidate === seg ? null : [candidate];
+    }
+    if (literalInfo && allowStringSplit && !isSqlLikeLiteralContent(literalInfo.content)) {
       const firstPrefix = indent + (startsWithPlus ? '+ ' : '');
       const continuationPrefix = indent + '+ ';
       const literalLines = splitBareLiteralIntoLines(
@@ -333,6 +375,12 @@ export function wrapConcatenatedLine(
     const rightSuffixTrim = rightInfo.suffix.trim();
     if (rightSuffixTrim.length > 0 && !isLastSegment) return null;
     if (leftInfo.quoteChar !== rightInfo.quoteChar) return null;
+    if (
+      (isSqlLikeLiteralContent(leftInfo.content) || isSqlLikeLiteralContent(rightInfo.content)) &&
+      !shouldMergeSqlLiteralContents(leftInfo.content, rightInfo.content)
+    ) {
+      return null;
+    }
     const mergedSuffix = rightSuffixTrim.length > 0 ? rightInfo.suffix : '';
     return (
       `${leftInfo.quoteChar}${leftInfo.content}${rightInfo.content}${leftInfo.quoteChar}` +
@@ -384,7 +432,7 @@ export function wrapConcatenatedLine(
     }
 
     const literalInfo = parseStringLiteralSegment(segment);
-    if (literalInfo && allowStringSplit) {
+    if (literalInfo && allowStringSplit && !isSqlLikeLiteralContent(literalInfo.content)) {
       const baseLine = linePrefix + currentSegments.join(' + ');
       const available = columnLimit - baseLine.length - 3 - 2;
       if (currentSegments.length > 0 && available > 0) {
@@ -415,7 +463,7 @@ export function wrapConcatenatedLine(
     flushLine();
     if (!tryAppendSegment(segment, isLastSegment)) {
       const newLiteralInfo = parseStringLiteralSegment(segment);
-      if (newLiteralInfo && allowStringSplit) {
+      if (newLiteralInfo && allowStringSplit && !isSqlLikeLiteralContent(newLiteralInfo.content)) {
         const continuationPrefix = indent + '+ ';
         const literalLines = splitBareLiteralIntoLines(
           newLiteralInfo.quoteChar,

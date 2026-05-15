@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Released]
 
+## [0.3.4] - 2026-05-15
+- Fixed exec sql named-argument formatting so Db2 `=>` operators are preserved instead of being split into invalid `= >` tokens.
+- Added regression coverage for `call qsys2.ifs_write_binary(...)` named arguments.
+- Kept long exec sql `VALUES (...)` concatenation expressions formatted across multiple lines instead of collapsing them into one long line.
+- Improved RPG SQL string concatenation wrapping so split SQL literals keep the `+` on the preceding line and align the following literal continuation correctly.
+- Improved exec sql `MERGE` formatting so `USING (VALUES ...)` rows and multi-condition `ON` clauses are expanded instead of collapsed into long lines.
+- Improved exec sql `WHERE`/`HAVING` formatting so nested boolean groups with `AND`/`OR` are expanded and indented instead of kept as one long condition line.
+- Improved exec sql `SET OPTION` formatting so multiple options are expanded into a stable multi-line block instead of collapsed onto the `EXEC SQL` line.
+- Improved exec sql `VALUES` formatting so deeply nested function calls are expanded instead of collapsed into a single long expression line.
+
 ## [0.3.3] - 2026-03-19
 - Fixed a formatter regression where restored empty-string init lines could be reinserted into the wrong `dcl-ds` block when similar member declarations appeared multiple times.
 - Matched restored preprocessing lines back to their original source positions instead of anchoring them to the first text match.

@@ -47,6 +47,10 @@ export const tryStartPending = (
     return false;
   }
   const leadingOp = getLeadingOperator(seg.trim());
+  if (cfg.concatStyle !== 'fill' && leadingOp === '+' && !lineEndsStatement(seg) && lineHasStringConcat(seg)) {
+    setPendingFromSegment(state, seg, targetIndent);
+    return true;
+  }
   if (!lineEndsStatement(seg) && !leadingOp) {
     if (cfg.concatStyle === 'fill') {
       if (isLiteralOnlyConcatLine(seg)) {
